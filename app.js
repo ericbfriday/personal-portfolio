@@ -4,14 +4,38 @@ require('dotenv').config();
 const app = express();
 const port = process.env.PORT || 40499;
 app.use(express.static('/public'));
-const request = require('request');
+const https = require('https');
 const username = process.env.USER_NAME;
 const oauthToken = process.env.GIT_TOKEN;
 
 app.use(express.static('public'));
 
+// Calls the GitHub API and passes the body on, or a 500 if anything goes wrong.
+function sendFromGithub(options, res) {
+  https.get(options, function (response) {
+    let body = '';
+    response.setEncoding('utf8');
+    response.on('data', function (chunk) {
+      body += chunk;
+    });
+    response.on('error', function () {
+      res.sendStatus(500);
+    });
+    response.on('end', function () {
+      if (response.statusCode == 200) {
+        res.send(body);
+      } else {
+        res.sendStatus(500);
+      }
+    });
+  }).on('error', function () {
+    res.sendStatus(500);
+  });
+}
+
 const user_options = {
-  url: 'https://api.github.com/users/' + username,
+  hostname: 'api.github.com',
+  path: '/users/' + username,
   headers: {
     'User-Agent': 'request',
     'Authorization': 'token ' + oauthToken
@@ -19,17 +43,12 @@ const user_options = {
 };
 
 app.get('/github/user', function (req, res) {
-  request(user_options, function (error, response, body) {
-    if (response && response.statusCode == 200) {
-      res.send(body);
-    } else {
-      res.sendStatus(500);
-    }
-  });
+  sendFromGithub(user_options, res);
 });
 
 const repo_options = {
-  url: 'https://api.github.com/users/' + username + '/repos',
+  hostname: 'api.github.com',
+  path: '/users/' + username + '/repos',
   headers: {
     'User-Agent': 'request',
     'Authorization': 'token ' + oauthToken
@@ -37,13 +56,7 @@ const repo_options = {
 };
 
 app.get('/github/repos', function (req, res) {
-  request(repo_options, function (error, response, body) {
-    if (response && response.statusCode == 200) {
-      res.send(body);
-    } else {
-      res.sendStatus(500);
-    }
-  });
+  sendFromGithub(repo_options, res);
 });
 
 app.listen(port, function () {
